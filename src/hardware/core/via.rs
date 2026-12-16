@@ -1,4 +1,4 @@
-use std::{ops::Range, sync::{Arc, atomic::AtomicBool}};
+use std::sync::{Arc, atomic::AtomicBool};
 
 use crate::hardware::core::cpu::MemIO;
 
@@ -14,9 +14,9 @@ impl VIAPort {
         Self(v.as_array().unwrap().clone())
     }
 
-    pub fn slice<const n: usize>(&self, start: usize) -> [PinRef; n] {
+    pub fn slice<const N: usize>(&self, start: usize) -> [PinRef; N] {
         let mut v: Vec<PinRef> = Vec::new();
-        v.clone_from_slice(&self.0.as_slice()[start..(start+n)]);
+        v.clone_from_slice(&self.0.as_slice()[start..(start+N)]);
         v.as_array().unwrap().clone()
     }
 
@@ -39,14 +39,26 @@ impl VIA {
     pub fn handout(&mut self) -> &[VIAPort; 2] {
         &self.ports
     }
+
+    fn write_port_b(&mut self, data: u8) {
+        todo!()
+    }
 }
 
 impl MemIO for VIA {
     fn read(&mut self, addr: u16) -> u8 {
-        todo!()
+        match addr % 16 {
+            // 16.. => unreachable!(),
+            0 => todo!(),
+            1 => todo!(),
+            _ => todo!(),
+        }
     }
 
     fn write(&mut self, addr: u16, data: u8) {
-        todo!()
+        match addr % 16 {
+            2 => self.write_port_b(data),
+            _ => todo!(),
+        }
     }
 }

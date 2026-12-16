@@ -4,7 +4,6 @@ mod hardware;
 use std::path::{Path, PathBuf};
 
 use hardware::*;
-use rangemap::RangeMap;
 
 use crate::hardware::{core::{cpu::{AddrMap, Core, Memory}, via::{VIA, VIAPort}}, lcd::LCD};
 

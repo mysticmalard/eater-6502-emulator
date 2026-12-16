@@ -1,4 +1,4 @@
-use std::{cell::RefCell, ops::Range, rc::Rc};
+use std::ops::Range;
 
 use w65c02s::{System, W65C02S};
 use rangemap::map::RangeMap;
@@ -17,7 +17,7 @@ pub struct AddrMap {
 }
 
 impl AddrMap {
-    pub fn new<const n: usize>(devices: [(Range<u16>, MemDevice); n]) -> Self {
+    pub fn new<const N: usize>(devices: [(Range<u16>, MemDevice); N]) -> Self {
         let mut r = RangeMap::new();
         let mut v = Vec::new();
         for (range, device) in devices {
@@ -85,5 +85,7 @@ impl Core {
 
     pub fn tick(&mut self) {
         let state = self.cpu.step(&mut *self.mem);
+
+        todo!()
     }
 }
