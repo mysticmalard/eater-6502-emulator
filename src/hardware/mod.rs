@@ -14,10 +14,7 @@ pub trait Peripheral {
     }
 }
 
-type Peripherals = Vec<Arc<Mutex<Box<dyn Peripheral>>>>;
-
 pub struct Hardware {
-    peripherals: Peripherals,
     cores: Vec<core::cpu::Core>,
     app: App
 }
@@ -32,7 +29,7 @@ impl Hardware {
 
         // Self { peripherals: perphs, cores, app }
 
-        Self { peripherals: peripherals.into_iter().map(|perph| Arc::new(Mutex::new(perph))).collect(), cores, app: App::new() }
+        Self { cores, app: App::new(peripherals.into_iter().map(|perph| Arc::new(Mutex::new(perph))).collect()) }
     }
 
     pub fn tick(&mut self) {
@@ -40,7 +37,7 @@ impl Hardware {
             core.tick();
         }
 
-        for peripheral in &mut self.peripherals {
+        for peripheral in self.app.get_peripherals() {
             let Ok(mut peripheral) = peripheral.lock() else {
                 eprintln!("Skipping a poisoned peripheral mutex");
                 continue;
@@ -48,21 +45,6 @@ impl Hardware {
 
             peripheral.tick();
         }
-    }
-
-    pub fn collect_frames(&mut self) -> Vec<LCDFrame> {
-        let mut frames = Vec::new();
-        for peripheral in &self.peripherals {
-            let Ok(mut peripheral) = peripheral.lock() else {
-                eprintln!("Skipping a poisoned peripheral mutex");
-                continue;
-            };
-
-            if let Some(lcd) = peripheral.try_downcast_as_lcd() {
-                frames.push(lcd.frame());
-            }
-        }
-        frames
     }
 
     pub fn get_app(&mut self) -> &mut App {

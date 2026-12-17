@@ -85,10 +85,26 @@ const E_SPACE: usize = 5;
 const X_SIZE: usize = 5;
 const Y_SIZE: usize = 8;
 
+const LCD_SIZE: ((u32, u32), f32) = get_aspect_ratio(16, 2);
+pub const LCD_WIDTH: u32 = LCD_SIZE.0.0;
+pub const LCD_HEIGHT: u32 = LCD_SIZE.0.1;
+pub const LCD_ASPECT_RATIO: f32 = LCD_SIZE.1;
+
 struct Color(u8, u8, u8);
 
-const PCOLOR: Color = Color(255, 255, 255);
-const BGCOLOR: Color = Color(0, 50, 255);
+const P_COLOR: Color = Color(255, 255, 255);
+const BG_COLOR: Color = Color(0, 50, 255);
+
+const fn get_aspect_ratio(chars_x: usize, chars_y: usize) -> ((u32, u32), f32) {
+    let char_width =
+        (P_SIZE + I_SPACE) * 5 - I_SPACE + E_SPACE;
+    let char_height =
+        (P_SIZE + I_SPACE) * 8 - I_SPACE + E_SPACE;
+
+    let width = chars_x * char_width - E_SPACE + (2 * MARGIN);
+    let height = chars_y * char_height - E_SPACE + (2 * MARGIN);
+    ((width as u32, height as u32), width as f32 / height as f32)
+}
 
 impl LCD {
     pub fn new(

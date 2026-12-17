@@ -1,19 +1,41 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use winit::{application::ApplicationHandler, event_loop::ActiveEventLoop, window::{Window, WindowAttributes}};
+use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop, window::{Window, WindowAttributes}};
 
-use crate::hardware::lcd::{LCD, LCDFrame};
+use crate::hardware::{Peripheral, lcd::{LCD_HEIGHT, LCD_WIDTH, LCDFrame}};
+
+type Peripherals = Vec<Arc<Mutex<Box<dyn Peripheral>>>>;
 
 pub struct App {
     renderer: Option<DisplayRenderer>,
     window: Option<Arc<Window>>,
+    peripherals: Peripherals,
 }
 
 impl App {
-    pub fn new() -> Self {
-        Self { renderer: None, window: None }
+    pub fn new(peripherals: Peripherals) -> Self {
+        Self { renderer: None, window: None, peripherals }
+    }
+
+    pub fn get_peripherals(&mut self) -> &mut Peripherals {
+        &mut self.peripherals
     }
 }
+
+fn collect_frames(peripherals: &Peripherals) -> Vec<LCDFrame> {
+        let mut frames = Vec::new();
+        for peripheral in peripherals {
+            let Ok(mut peripheral) = peripheral.lock() else {
+                eprintln!("Skipping a poisoned peripheral mutex");
+                continue;
+            };
+
+            if let Some(lcd) = peripheral.try_downcast_as_lcd() {
+                frames.push(lcd.frame());
+            }
+        }
+        frames
+    }
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -23,7 +45,12 @@ impl ApplicationHandler for App {
 
         let window = Arc::new(
             event_loop
-                .create_window(WindowAttributes::default().with_title("LCD emulator"))
+                .create_window(WindowAttributes::default()
+                    .with_title("LCD emulator")
+                    .with_inner_size(winit::dpi::PhysicalSize::new(
+                        LCD_WIDTH as u32,
+                        LCD_HEIGHT as u32,
+                    )))
                 .expect("create window"),
         );
 
@@ -42,7 +69,35 @@ impl ApplicationHandler for App {
         event: winit::event::WindowEvent,
     )
     {
-        todo!()
+        // Ignore events for any window this app isn't managing.
+        let Some(window) = &self.window else {
+            return;
+        };
+        if window.id() != window_id {
+            return;
+        }
+
+        match event {
+            WindowEvent::CloseRequested => {
+                event_loop.exit();
+            }
+
+            WindowEvent::Resized(size) => {
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.resize(size.width, size.height);
+                }
+            }
+
+            WindowEvent::RedrawRequested => {
+                let frames = collect_frames(&self.peripherals);
+
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.render(&frames);
+                }
+            }
+
+            _ => {}
+        }
     }
 }
 
@@ -133,7 +188,7 @@ impl DisplayRenderer {
         })
     }
 
-    pub fn render(&mut self, frame: &LCDFrame) {
+    pub fn render(&mut self, frame: &Vec<LCDFrame>) {
         // 1. Copy `frame.text` and display settings into GPU buffer(s).
         // 2. Get the current surface texture.
         // 3. Begin a render pass.
@@ -144,7 +199,13 @@ impl DisplayRenderer {
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
-        // Update surface_config dimensions and reconfigure the surface.
-        todo!()
+        if width == 0 || height == 0 {
+            return;
+        }
+
+        self.surface_config.width = width;
+        self.surface_config.height = height;
+        self.surface.configure(&self.device, &self.surface_config);
     }
+
 }
