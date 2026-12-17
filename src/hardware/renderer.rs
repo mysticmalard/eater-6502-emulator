@@ -1,8 +1,9 @@
 use std::sync::{Arc, Mutex};
 
+use wgpu::CurrentSurfaceTexture;
 use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop, window::{Window, WindowAttributes}};
 
-use crate::hardware::{Peripheral, lcd::{LCD_HEIGHT, LCD_WIDTH, LCDFrame}};
+use crate::hardware::{Peripheral, lcd::{LCD_ASPECT_RATIO, LCD_HEIGHT, LCD_WIDTH, LCDFrame}};
 
 type Peripherals = Vec<Arc<Mutex<Box<dyn Peripheral>>>>;
 
@@ -36,6 +37,23 @@ fn collect_frames(peripherals: &Peripherals) -> Vec<LCDFrame> {
         }
         frames
     }
+
+fn aspect_viewport(
+    window_width: u32,
+    window_height: u32,
+    aspect: f32,
+) -> (f32, f32, f32, f32) {
+    let window_aspect = window_width as f32 / window_height as f32;
+
+    if window_aspect > aspect {
+        let width = window_height as f32 * aspect;
+        ((window_width as f32 - width) / 2.0, 0.0, width, window_height as f32)
+    } else {
+        let height = window_width as f32 / aspect;
+        (0.0, (window_height as f32 - height) / 2.0, window_width as f32, height)
+    }
+}
+
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -114,7 +132,7 @@ pub struct DisplayRenderer {
     surface_config: wgpu::SurfaceConfiguration,
 
     // You’ll create these as you add the shader and LCD data.
-    // pipeline: wgpu::RenderPipeline,
+    pipeline: wgpu::RenderPipeline,
     // text_buffer: wgpu::Buffer,
     // font_buffer: wgpu::Buffer,
 }
@@ -177,6 +195,39 @@ impl DisplayRenderer {
             desired_maximum_frame_latency: 2,
         };
 
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("LCD shader"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("render.wgsl").into()),
+        });
+
+        let targets = [Some(wgpu::ColorTargetState {
+            format: surface_config.format,
+            blend: None,
+            write_mask: wgpu::ColorWrites::ALL,
+        })];
+
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("LCD pipeline"),
+            layout: None, // This shader has no bind groups yet.
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &targets,
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
         surface.configure(&device, &surface_config);
 
         Ok(Self {
@@ -185,18 +236,82 @@ impl DisplayRenderer {
             device,
             queue,
             surface_config,
+            pipeline
         })
     }
 
-    pub fn render(&mut self, frame: &Vec<LCDFrame>) {
-        // 1. Copy `frame.text` and display settings into GPU buffer(s).
-        // 2. Get the current surface texture.
-        // 3. Begin a render pass.
-        // 4. Set the pipeline and buffers.
-        // 5. Draw the 20 × 2 character cells.
-        // 6. Submit commands and present the frame.
-        todo!()
+    pub fn render(&mut self, frames: &Vec<LCDFrame>) {
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+
+            wgpu::CurrentSurfaceTexture::Timeout
+            | wgpu::CurrentSurfaceTexture::Occluded
+            | wgpu::CurrentSurfaceTexture::Validation => return,
+
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                self.surface.configure(&self.device, &self.surface_config);
+                return;
+            }
+
+            wgpu::CurrentSurfaceTexture::Lost => {
+                // Skip this frame for now. Surface recreation can be added
+                // if this happens persistently.
+                return;
+            }
+        };
+
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("LCD render encoder"),
+            });
+
+        {
+            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("LCD render pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.05,
+                            g: 0.05,
+                            b: 0.05,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+
+            let (x, y, width, height) = aspect_viewport(
+                self.surface_config.width,
+                self.surface_config.height,
+                LCD_ASPECT_RATIO,
+            );
+
+            // Put this before your future pipeline/buffer setup and draw calls.
+            render_pass.set_viewport(x, y, width, height, 0.0, 1.0);
+
+            // Later, draw the LCD here.
+            render_pass.set_pipeline(&self.pipeline);
+            render_pass.draw(0..3, 0..1);
+        }
+
+        self.queue.submit([encoder.finish()]);
+        self.queue.present(frame);
     }
+
 
     pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
