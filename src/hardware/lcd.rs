@@ -1,3 +1,7 @@
+use std::sync::Arc;
+
+use winit::window::Window;
+
 use crate::hardware::{Peripheral, core::via::PinRef};
 
 pub enum LCDBus {
@@ -5,6 +9,13 @@ pub enum LCDBus {
     Byte([PinRef; 8])
 }
 
+const fn map_font(bytes: &'static [u8]) -> [[u8; 5]; 256] {
+    let data: [u8; 1280] = * bytes.as_array().expect("Font must be exactly 1280 bytes");
+    let x: [[u8; 5]; 256] = * data.as_chunks().0.as_array().unwrap();
+    x
+}
+
+static FONT_1: [[u8; 5]; 256] = map_font(include_bytes!("atlas1.bin"));
 
 enum LCDState {
     UNINITIALIZED,
@@ -59,12 +70,25 @@ pub struct LCD {
     register_select: PinRef,
     read_write: PinRef,
     data: LCDBus,
-    txt: [u8; 40],
+    txt: [u8; 80],
     state: LCDState,
     cursor_blink_state: bool,
     index: u8,
     settings: LCDSettings,
+    cgram: [[u8; 5]; 8]
 }
+
+const MARGIN: usize = 20;
+const P_SIZE: usize = 5;
+const I_SPACE: usize = 1;
+const E_SPACE: usize = 5;
+const X_SIZE: usize = 5;
+const Y_SIZE: usize = 8;
+
+struct Color(u8, u8, u8);
+
+const PCOLOR: Color = Color(255, 255, 255);
+const BGCOLOR: Color = Color(0, 50, 255);
 
 impl LCD {
     pub fn new(
@@ -78,11 +102,22 @@ impl LCD {
             register_select,
             read_write,
             data,
-            txt: [32u8; 40],
+            txt: [32u8; 80],
             state: LCDState::UNINITIALIZED,
             index: 0,
             cursor_blink_state: false,
             settings: LCDSettings::new(),
+            cgram: [[0; 5]; 8],
+        }
+    }
+
+    pub fn frame(&mut self) -> LCDFrame {
+        LCDFrame {
+            text: self.txt,
+            display_is_on: self.settings.display_is_on,
+            cursor_is_shown: self.settings.cursor_is_shown,
+            cursor_blink_state: self.cursor_blink_state,
+            cursor_index: self.index as usize,
         }
     }
 }
@@ -91,4 +126,16 @@ impl Peripheral for LCD {
     fn tick(&mut self) {
         todo!()
     }
+
+    fn try_downcast_as_lcd(&mut self) -> Option<&mut LCD> {
+        Some(self)
+    }
+}
+
+pub struct LCDFrame {
+    pub text: [u8; 80],
+    pub display_is_on: bool,
+    pub cursor_is_shown: bool,
+    pub cursor_blink_state: bool,
+    pub cursor_index: usize,
 }

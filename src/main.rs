@@ -1,4 +1,5 @@
 use clap::Parser;
+use winit::event_loop::EventLoop;
 
 mod hardware;
 use std::path::{Path, PathBuf};
@@ -18,7 +19,7 @@ fn get_eater_hardware(rom: &[u8; 32768]) -> Hardware {
     // println!("Help");
     // assert_eq!(&mem.give_mem()[32768..], rom.as_slice());
 
-    Hardware::new([Box::new(lcd)], Vec::from([Core::new(mem)]))
+    Hardware::new(vec![Box::new(lcd)], Vec::from([Core::new(mem)]))
 }
 
 fn get_bios(path: &Path) -> Box<[u8; 32768]> {
@@ -37,5 +38,8 @@ struct Args {
 
 fn main() {
     let bios = get_bios(Args::parse().bios.as_path());
-    let hardware = get_eater_hardware(bios.as_ref());
+    let mut hardware = get_eater_hardware(bios.as_ref());
+
+    let event_loop = EventLoop::new().expect("Create an event loop");
+    event_loop.run_app(hardware.get_app()).expect("run app");
 }
