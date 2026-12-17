@@ -15,8 +15,8 @@ pub struct Hardware {
 }
 
 impl Hardware {
-    pub fn new<const len: usize>(peripherals: [Box<dyn Peripheral>; len], cores: Vec<core::cpu::Core>) -> Self {
-        let mut perphs = Vec::with_capacity(len);
+    pub fn new<const LEN: usize>(peripherals: [Box<dyn Peripheral>; LEN], cores: Vec<core::cpu::Core>) -> Self {
+        let mut perphs = Vec::with_capacity(LEN);
 
         for perph in peripherals {
             perphs.push(Arc::new(RefCell::new(perph)));

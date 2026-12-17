@@ -5,16 +5,20 @@ use std::path::{Path, PathBuf};
 
 use hardware::*;
 
-use crate::hardware::{core::{cpu::{AddrMap, Core, Memory}, via::{VIA, VIAPort}}, lcd::LCD};
+use crate::hardware::{core::{cpu::{AddrMap, Core, Memory}, via::VIA}, lcd::LCD};
 
 fn get_eater_hardware(rom: &[u8; 32768]) -> Hardware {
     let mut via = VIA::new();
     let [port_a, port_b] = via.handout().clone();
     let lcd = LCD::new(port_a.nth(0), port_a.nth(1), port_a.nth(2), lcd::LCDBus::Nybl(port_b.slice(0)));
 
-    let mem = AddrMap::new([(0x6000u16..0x6010u16, Box::new(via))]);
+    let mut mem = Memory::new(AddrMap::new([(0x6000u16..0x6010u16, Box::new(via))]));
 
-    Hardware::new([Box::new(lcd)], Vec::from([Core::new(Memory::new(mem))]))
+    mem.give_mem()[32768..].copy_from_slice(rom);
+    // println!("Help");
+    // assert_eq!(&mem.give_mem()[32768..], rom.as_slice());
+
+    Hardware::new([Box::new(lcd)], Vec::from([Core::new(mem)]))
 }
 
 fn get_bios(path: &Path) -> Box<[u8; 32768]> {

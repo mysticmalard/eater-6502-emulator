@@ -10,14 +10,16 @@ pub struct VIAPort([PinRef; 8]);
 
 impl VIAPort {
     pub fn new() -> Self {
-        let v: Vec<PinRef> = Vec::with_capacity(8);
-        Self(v.as_array().unwrap().clone())
+        Self(std::array::from_fn(|_| PinRef::default()))
     }
 
     pub fn slice<const N: usize>(&self, start: usize) -> [PinRef; N] {
-        let mut v: Vec<PinRef> = Vec::new();
-        v.clone_from_slice(&self.0.as_slice()[start..(start+N)]);
-        v.as_array().unwrap().clone()
+        // let mut v: Vec<PinRef> = Vec::new();
+        // v.clone_from_slice(&self.0.as_slice()[start..(start+N)]);
+        // v.as_array().unwrap().clone()
+
+        let x: &[PinRef; N] = &self.0[start..(start+N)].as_array().unwrap();
+        x.clone()
     }
 
     pub fn nth(&self, n: usize) -> PinRef {

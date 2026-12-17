@@ -53,6 +53,10 @@ impl Memory {
     pub fn new(hardware: AddrMap) -> Self {
         Self { mem: [0u8; 65536], hardware }
     }
+
+    pub fn give_mem(&mut self) -> &mut [u8; 0x10000] {
+        &mut self.mem
+    }
 }
 
 impl System for Memory {
