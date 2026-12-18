@@ -1,6 +1,6 @@
-use std::{cell::RefCell, sync::{Arc, Mutex}};
+use std::sync::{Arc, Mutex};
 
-use crate::hardware::{lcd::{LCD, LCDFrame}, renderer::App};
+use crate::hardware::{lcd::LCD, renderer::App};
 
 pub mod lcd;
 pub mod core;

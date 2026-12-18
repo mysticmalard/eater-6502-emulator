@@ -60,7 +60,7 @@ impl Memory {
 }
 
 impl System for Memory {
-    fn read(&mut self, cpu: &mut W65C02S, addr: u16) -> u8 {
+    fn read(&mut self, _cpu: &mut W65C02S, addr: u16) -> u8 {
         if let Some((range, hwd)) = self.hardware.get_key_value(addr) {
             hwd.read(addr - range.start)
         } else {
@@ -68,7 +68,7 @@ impl System for Memory {
         }
     }
 
-    fn write(&mut self, cpu: &mut W65C02S, addr: u16, data: u8) {
+    fn write(&mut self, _cpu: &mut W65C02S, addr: u16, data: u8) {
         if let Some((range, hwd)) = self.hardware.get_key_value(addr) {
             hwd.write(addr - range.start, data)
         } else {
@@ -88,7 +88,7 @@ impl Core {
     }
 
     pub fn tick(&mut self) {
-        let state = self.cpu.step(&mut *self.mem);
+        let _state = self.cpu.step(&mut *self.mem);
 
         todo!()
     }

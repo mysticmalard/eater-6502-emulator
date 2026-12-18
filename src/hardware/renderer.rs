@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use wgpu::{BindGroup, Buffer, CurrentSurfaceTexture};
+use wgpu::{BindGroup, Buffer};
 use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop, window::{Window, WindowAttributes}};
 
 use crate::hardware::{Peripheral, lcd::{self, FONT_1, LCD_ASPECT_RATIO, LCD_HEIGHT, LCD_WIDTH, LCDFrame}};
@@ -255,7 +255,7 @@ impl DisplayRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
-        let text_codes: Vec<u32> = vec![65 as u32; 80];
+        let _text_codes: Vec<u32> = vec![65 as u32; 80];
 
         // Storage buffers must contain u32 words. Pack the font bytes into words,
         // padding the final word if the byte count isn't divisible by 4.
