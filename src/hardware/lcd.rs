@@ -1,7 +1,3 @@
-use std::sync::Arc;
-
-use winit::window::Window;
-
 use crate::hardware::{Peripheral, core::via::PinRef};
 
 pub enum LCDBus {
