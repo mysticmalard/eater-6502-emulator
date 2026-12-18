@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
 
-use wgpu::CurrentSurfaceTexture;
+use wgpu::{BindGroup, Buffer, CurrentSurfaceTexture};
 use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop, window::{Window, WindowAttributes}};
 
-use crate::hardware::{Peripheral, lcd::{LCD_ASPECT_RATIO, LCD_HEIGHT, LCD_WIDTH, LCDFrame}};
+use crate::hardware::{Peripheral, lcd::{self, LCD_ASPECT_RATIO, LCD_HEIGHT, LCD_WIDTH, LCDFrame}};
 
 type Peripherals = Vec<Arc<Mutex<Box<dyn Peripheral>>>>;
 
@@ -135,6 +135,9 @@ pub struct DisplayRenderer {
     pipeline: wgpu::RenderPipeline,
     // text_buffer: wgpu::Buffer,
     // font_buffer: wgpu::Buffer,
+
+    bind_group: BindGroup,
+    params_buffer: Buffer,
 }
 
 impl DisplayRenderer {
@@ -228,6 +231,29 @@ impl DisplayRenderer {
             cache: None,
         });
 
+        use wgpu::util::DeviceExt;
+
+        // `params` is your Rust LCDParams value.
+        let params_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("LCD params"),
+            contents: bytemuck::bytes_of(&lcd::PARAMS),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+
+        // The shader's @group(0) @binding(0) tells the pipeline which
+        // bind-group layout to use here.
+        let bind_group_layout = pipeline.get_bind_group_layout(0);
+
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("LCD params bind group"),
+            layout: &bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: params_buffer.as_entire_binding(),
+            }],
+        });
+
+
         surface.configure(&device, &surface_config);
 
         Ok(Self {
@@ -236,7 +262,9 @@ impl DisplayRenderer {
             device,
             queue,
             surface_config,
-            pipeline
+            pipeline,
+            bind_group,
+            params_buffer,
         })
     }
 
@@ -305,6 +333,7 @@ impl DisplayRenderer {
 
             // Later, draw the LCD here.
             render_pass.set_pipeline(&self.pipeline);
+            render_pass.set_bind_group(0, &self.bind_group, &[]);
             render_pass.draw(0..3, 0..1);
         }
 

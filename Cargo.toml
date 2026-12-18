@@ -10,3 +10,4 @@ clap = { version = "4.6.10", features = ["derive"] }
 wgpu = "31.0.1"
 winit = "0.30.13"
 pollster = "1.0.3"
+bytemuck = "1.25.2"

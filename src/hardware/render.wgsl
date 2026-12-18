@@ -1,3 +1,14 @@
+struct LCDParams {
+    display: vec4<f32>,
+    pixels: vec4<f32>,
+    background: vec4<f32>,
+    foreground: vec4<f32>,
+}
+
+
+@group(0) @binding(0)
+var<uniform> params: LCDParams;
+
 struct VertexOut {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -21,26 +32,31 @@ fn vs_main(@builtin(vertex_index) i: u32) -> VertexOut {
 
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
-    let p_size = 5.0;
-    let i_space = 1.0;
-    let e_space = 5.0;
     let glyph_width = 5.0;
     let glyph_height = 8.0;
+
     let margin = 20.0;
+    let e_space = 5.0;
+
+    let lcd_width = params.display.x;
+    let lcd_height = params.display.y;
+
+    let p_size = params.pixels.x;
+    let i_space = params.pixels.y;
 
     let char_width = (p_size + i_space) * glyph_width - i_space + e_space;
     let char_height = (p_size + i_space) * glyph_height - i_space + e_space;
 
     // Convert UV into LCD layout coordinates.
-    let lcd_x = in.uv.x * 579.0;
-    let lcd_y = (1.0 - in.uv.y) * 139.0;
+    let lcd_x = in.uv.x * lcd_width;
+    let lcd_y = (1.0 - in.uv.y) * lcd_height;
 
     // For now, display one glyph in the first cell.
     let x = lcd_x - margin;
     let y = lcd_y - margin;
 
     if x < 0.0 || y < 0.0 || x >= char_width || y >= char_height {
-        return vec4<f32>(0.0, 0.2, 1.0, 1.0);
+        return params.background;
     }
 
     let pixel_step = p_size + i_space;
@@ -48,20 +64,20 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let row = i32(floor(y / pixel_step));
 
     if col < 0 || col >= 5 || row < 0 || row >= 8 {
-        return vec4<f32>(0.0, 0.2, 1.0, 1.0);
+        return params.background;
     }
 
     let pixel_local = vec2<f32>(x, y) - vec2<f32>(f32(col), f32(row)) * pixel_step;
 
     if pixel_local.x >= p_size || pixel_local.y >= p_size {
-        return vec4<f32>(0.0, 0.2, 1.0, 1.0);
+        return params.background;
     }
 
     // Temporary test pattern.
     let lit = (row == 0 || row == 7 || col == 0 || col == 4 || row == col);
 
     if lit {
-        return vec4<f32>(1.0, 1.0, 1.0, 1.0);
+        return params.foreground;
     }
-    return vec4<f32>(0.0, 0.2, 1.0, 1.0);
+    return params.background;
 }
