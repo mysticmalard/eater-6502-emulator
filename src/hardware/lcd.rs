@@ -9,13 +9,14 @@ pub enum LCDBus {
     Byte([PinRef; 8])
 }
 
-const fn map_font(bytes: &'static [u8]) -> [[u8; 5]; 256] {
-    let data: [u8; 1280] = * bytes.as_array().expect("Font must be exactly 1280 bytes");
-    let x: [[u8; 5]; 256] = * data.as_chunks().0.as_array().unwrap();
-    x
-}
+// const fn map_font(bytes: &'static [u8]) -> [[u8; 5]; 256] {
+//     let data: [u8; 1280] = * bytes.as_array().expect("Font must be exactly 1280 bytes");
+//     let x: [[u8; 5]; 256] = * data.as_chunks().0.as_array().unwrap();
+//     x
+// }
 
-static FONT_1: [[u8; 5]; 256] = map_font(include_bytes!("atlas1.bin"));
+// static FONT_1: [[u8; 5]; 256] = map_font(include_bytes!("atlas1.bin"));
+pub static FONT_1: [u8; 1280] = * include_bytes!("font1.bin").as_array().expect("Font must be exactly 1280 bytes");
 
 enum LCDState {
     UNINITIALIZED,
@@ -89,16 +90,18 @@ const Y_SIZE: usize = 8;
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct LCDParams {
     // width, height, margin, extra character spacing
-    layout: [f32; 4],
+    display: [f32; 4],
     // pixel size, inter-pixel space, glyph width, glyph height
     pixels: [f32; 4],
+
+    grid: [f32; 4],
 
     background: [f32; 4],
     foreground: [f32; 4]
 }
 
 pub const PARAMS: LCDParams = LCDParams {
-    layout: [
+    display: [
         LCD_WIDTH as f32,
         LCD_HEIGHT as f32,
         MARGIN as f32,
@@ -107,12 +110,14 @@ pub const PARAMS: LCDParams = LCDParams {
     pixels: [
         P_SIZE as f32,
         I_SPACE as f32,
-        16 as f32,
-        2 as f32,
+        5.0, // glyph width in font pixels
+        8.0, // glyph height in font pixels
     ],
+    grid: [16.0, 2.0, 0.0, 0.0],
     background: color_into_f32_arr(BG_COLOR),
     foreground: color_into_f32_arr(P_COLOR),
 };
+
 
 const LCD_SIZE: ((u32, u32), f32) = get_aspect_ratio(16, 2);
 pub const LCD_WIDTH: u32 = LCD_SIZE.0.0;
@@ -161,6 +166,10 @@ impl LCD {
             settings: LCDSettings::new(),
             cgram: [[0; 5]; 8],
         }
+    }
+
+    pub fn cheat_text(&mut self, text: &str) {
+        self.txt[..text.len()].copy_from_slice(text.as_bytes());
     }
 
     pub fn frame(&mut self) -> LCDFrame {

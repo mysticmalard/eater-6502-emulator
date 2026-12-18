@@ -1,28 +1,68 @@
 struct LCDParams {
-    display: vec4<f32>,
-    pixels: vec4<f32>,
+    display: vec4<f32>,    // width, height, margin, e_space
+    pixels: vec4<f32>,     // p_size, i_space, glyph_width, glyph_height
+    grid: vec4<f32>,       // chars_x, chars_y, unused, unused
     background: vec4<f32>,
     foreground: vec4<f32>,
-}
+};
 
+struct VertexOutput {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
 
 @group(0) @binding(0)
 var<uniform> params: LCDParams;
 
-struct VertexOut {
-    @builtin(position) position: vec4<f32>,
-    @location(0) uv: vec2<f32>,
+@group(0) @binding(1)
+var<storage, read> font: array<u32>;
+
+@group(0) @binding(2)
+var<storage, read> text: array<u32>;
+
+fn font_byte(index: u32) -> u32 {
+    let word = font[index / 4u];
+    let shift = (index % 4u) * 8u;
+    return (word >> shift) & 255u;
+}
+
+// fn glyph_pixel(code: u32, gx: u32, gy: u32) -> bool {
+//     // Assumes glyphs 32–127, each 8 pixels wide and 8 rows tall.
+//     if (code < 32u || code > 127u || gx >= 8u || gy >= 8u) {
+//         return false;
+//     }
+
+//     let glyph_index = code - 32u;
+//     let row_byte_index = glyph_index * 8u + gy;
+//     let row = font_byte(row_byte_index);
+
+//     // This assumes the leftmost pixel is bit 7.
+//     return ((row >> (7u - gx)) & 1u) != 0u;
+// }
+
+fn glyph_pixel(code: u32, gx: u32, gy: u32, glyph_width: u32, glyph_height: u32) -> bool {
+    if (code >= 16 * 16 || gx >= glyph_width || gy >= glyph_height || glyph_height > 8u) {
+        return false;
+    }
+
+    let tile_col = code / 16;
+    let tile_row = code % 16;
+
+    let tile = tile_row * 16 + tile_col;
+
+    let column = font_byte(tile * glyph_width + gx);
+    return ((column >> gy) & 1u) != 0u;
 }
 
 @vertex
-fn vs_main(@builtin(vertex_index) i: u32) -> VertexOut {
+fn vs_main(@builtin(vertex_index) i: u32) -> VertexOutput {
     var positions = array<vec2<f32>, 3>(
         vec2<f32>(-1.0, -1.0),
         vec2<f32>( 3.0, -1.0),
         vec2<f32>(-1.0,  3.0),
     );
 
-    var out: VertexOut;
+    var out: VertexOutput;
     out.position = vec4<f32>(positions[i], 0.0, 1.0);
 
     // UVs cover the viewport. The oversized triangle is clipped to it.
@@ -31,53 +71,83 @@ fn vs_main(@builtin(vertex_index) i: u32) -> VertexOut {
 }
 
 @fragment
-fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
-    let glyph_width = 5.0;
-    let glyph_height = 8.0;
-
-    let margin = params.display.z;
-    let e_space = params.display.w;
-
-    let lcd_width = params.display.x;
-    let lcd_height = params.display.y;
-
+fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+    // return vec4<f32>(
+    //     input.lcd_pixel_pos.x / params.display.x,
+    //     input.lcd_pixel_pos.y / params.display.y,
+    //     0.0,
+    //     1.0
+    // );
     let p_size = params.pixels.x;
     let i_space = params.pixels.y;
+    let glyph_width = u32(params.pixels.z);
+    let glyph_height = u32(params.pixels.w);
+    let chars_x = u32(params.grid.x);
+    let chars_y = u32(params.grid.y);
+    let e_space = params.display.w;
+    let margin = params.display.z;
 
-    let char_width = (p_size + i_space) * glyph_width - i_space + e_space;
-    let char_height = (p_size + i_space) * glyph_height - i_space + e_space;
+    let char_width =
+        (p_size + i_space) * f32(glyph_width) - i_space + e_space;
+    let char_height =
+        (p_size + i_space) * f32(glyph_height) - i_space + e_space;
 
-    // Convert UV into LCD layout coordinates.
-    let lcd_x = in.uv.x * lcd_width;
-    let lcd_y = (1.0 - in.uv.y) * lcd_height;
+    let screen_pixel = vec2<f32>(
+        input.uv.x * params.display.x,
+        (1.0 - input.uv.y) * params.display.y
+    );
+    let local = screen_pixel - vec2<f32>(margin, margin);
 
-    // For now, display one glyph in the first cell.
-    let x = lcd_x - margin;
-    let y = lcd_y - margin;
 
-    if x < 0.0 || y < 0.0 || x >= char_width || y >= char_height {
+
+//     if (local.x >= 0.0 &&
+//     local.y >= 0.0 &&
+//     local.x < params.display.x - 2.0 * margin &&
+//     local.y < params.display.y - 2.0 * margin) {
+//     return params.foreground;
+// }
+// return params.background;
+
+
+    if (local.x < 0.0 || local.y < 0.0) {
         return params.background;
     }
 
-    let pixel_step = p_size + i_space;
-    let col = i32(floor(x / pixel_step));
-    let row = i32(floor(y / pixel_step));
+    let cell_x = u32(local.x / char_width);
+    let cell_y = u32(local.y / char_height);
 
-    if col < 0 || col >= 5 || row < 0 || row >= 8 {
+    if (cell_x >= chars_x || cell_y >= chars_y) {
         return params.background;
     }
 
-    let pixel_local = vec2<f32>(x, y) - vec2<f32>(f32(col), f32(row)) * pixel_step;
+    let in_cell_x = local.x - f32(cell_x) * char_width;
+    let in_cell_y = local.y - f32(cell_y) * char_height;
 
-    if pixel_local.x >= p_size || pixel_local.y >= p_size {
+    let glyph_x = u32(in_cell_x / (p_size + i_space));
+    let glyph_y = u32(in_cell_y / (p_size + i_space));
+
+    if (glyph_x >= glyph_width || glyph_y >= glyph_height) {
         return params.background;
     }
 
-    // Temporary test pattern.
-    let lit = (row == 0 || row == 7 || col == 0 || col == 4 || row == col);
+    let pixel_x = in_cell_x - f32(glyph_x) * (p_size + i_space);
+    let pixel_y = in_cell_y - f32(glyph_y) * (p_size + i_space);
 
-    if lit {
-        return params.foreground;
+    if (pixel_x >= p_size || pixel_y >= p_size) {
+        return params.background;
     }
-    return params.background;
+
+    let cell_index = cell_y * chars_x + cell_x;
+    let code = text[cell_index];
+
+    // Assumes ASCII 32–127, 8 rows per glyph, and five low bits per row.
+    if (code < 32u || code > 127u || glyph_width != 5u || glyph_height != 8u) {
+        return params.background;
+    }
+
+    let glyph_index = code - 32u;
+    let row = font_byte(glyph_index * 8u + glyph_y);
+    let bit_is_set = f32((row >> (4u - glyph_x)) & 1u);
+
+    return mix(params.background, params.foreground, f32(glyph_pixel(code, glyph_x, glyph_y, 5, 8)));
 }

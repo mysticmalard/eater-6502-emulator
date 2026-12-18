@@ -11,7 +11,8 @@ use crate::hardware::{core::{cpu::{AddrMap, Core, Memory}, via::VIA}, lcd::LCD};
 fn get_eater_hardware(rom: &[u8; 32768]) -> Hardware {
     let mut via = VIA::new();
     let [port_a, port_b] = via.handout().clone();
-    let lcd = LCD::new(port_a.nth(0), port_a.nth(1), port_a.nth(2), lcd::LCDBus::Nybl(port_b.slice(0)));
+    let mut lcd = LCD::new(port_a.nth(0), port_a.nth(1), port_a.nth(2), lcd::LCDBus::Nybl(port_b.slice(0)));
+    lcd.cheat_text("Hello, World!");
 
     let mut mem = Memory::new(AddrMap::new([(0x6000u16..0x6010u16, Box::new(via))]));
 

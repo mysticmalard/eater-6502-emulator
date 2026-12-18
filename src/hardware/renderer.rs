@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use wgpu::{BindGroup, Buffer, CurrentSurfaceTexture};
 use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop, window::{Window, WindowAttributes}};
 
-use crate::hardware::{Peripheral, lcd::{self, LCD_ASPECT_RATIO, LCD_HEIGHT, LCD_WIDTH, LCDFrame}};
+use crate::hardware::{Peripheral, lcd::{self, FONT_1, LCD_ASPECT_RATIO, LCD_HEIGHT, LCD_WIDTH, LCDFrame}};
 
 type Peripherals = Vec<Arc<Mutex<Box<dyn Peripheral>>>>;
 
@@ -133,8 +133,8 @@ pub struct DisplayRenderer {
 
     // You’ll create these as you add the shader and LCD data.
     pipeline: wgpu::RenderPipeline,
-    // text_buffer: wgpu::Buffer,
-    // font_buffer: wgpu::Buffer,
+    text_buffer: wgpu::Buffer,
+    font_buffer: wgpu::Buffer,
 
     bind_group: BindGroup,
     params_buffer: Buffer,
@@ -198,10 +198,25 @@ impl DisplayRenderer {
             desired_maximum_frame_latency: 2,
         };
 
+        device.on_uncaptured_error(Arc::new(|error| {
+            eprintln!("Uncaptured wgpu error:\n{error}");
+        }));
+
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("LCD shader"),
             source: wgpu::ShaderSource::Wgsl(include_str!("render.wgsl").into()),
         });
+
+        let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+
+        let compilation_info = pollster::block_on(shader.get_compilation_info());
+        println!("Shader compilation info:\n{compilation_info:#?}");
+
+        if let Some(error) = pollster::block_on(error_scope.pop()) {
+            eprintln!("Validation error:\n{error}");
+        }
+
+
 
         let targets = [Some(wgpu::ColorTargetState {
             format: surface_config.format,
@@ -240,6 +255,33 @@ impl DisplayRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
+        let text_codes: Vec<u32> = vec![65 as u32; 80];
+
+        // Storage buffers must contain u32 words. Pack the font bytes into words,
+        // padding the final word if the byte count isn't divisible by 4.
+        let font_words: Vec<u32> = FONT_1
+            .chunks(4)
+            .map(|chunk| {
+                let mut bytes = [0u8; 4];
+                bytes[..chunk.len()].copy_from_slice(chunk);
+                u32::from_le_bytes(bytes)
+            })
+            .collect();
+        
+        let font_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Font buffer"),
+            contents: bytemuck::cast_slice(&font_words),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
+
+        let text_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Text buffer"),
+            size: (80 * std::mem::size_of::<u32>()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+
         // The shader's @group(0) @binding(0) tells the pipeline which
         // bind-group layout to use here.
         let bind_group_layout = pipeline.get_bind_group_layout(0);
@@ -247,10 +289,20 @@ impl DisplayRenderer {
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("LCD params bind group"),
             layout: &bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: params_buffer.as_entire_binding(),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: params_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: font_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: text_buffer.as_entire_binding(),
+                }
+            ],
         });
 
 
@@ -265,6 +317,8 @@ impl DisplayRenderer {
             pipeline,
             bind_group,
             params_buffer,
+            font_buffer,
+            text_buffer
         })
     }
 
@@ -330,6 +384,17 @@ impl DisplayRenderer {
 
             // Put this before your future pipeline/buffer setup and draw calls.
             render_pass.set_viewport(x, y, width, height, 0.0, 1.0);
+
+            let text: Vec<u8> = frames[0].text.into();
+            let codes: Vec<u32> = text
+                .iter()
+                .map(|&code| u32::from(code))
+                .collect();
+            self.queue.write_buffer(
+                &self.text_buffer,
+                0,
+                bytemuck::cast_slice(&codes),
+            );
 
             // Later, draw the LCD here.
             render_pass.set_pipeline(&self.pipeline);
