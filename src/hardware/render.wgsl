@@ -43,14 +43,21 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         return vec4<f32>(0.0, 0.2, 1.0, 1.0);
     }
 
-    let col = i32(x / (p_size + i_space));
-    let row = i32(y / (p_size + i_space));
+    let pixel_step = p_size + i_space;
+    let col = i32(floor(x / pixel_step));
+    let row = i32(floor(y / pixel_step));
 
     if col < 0 || col >= 5 || row < 0 || row >= 8 {
         return vec4<f32>(0.0, 0.2, 1.0, 1.0);
     }
 
-    // Temporary test pattern: a simple box with a diagonal.
+    let pixel_local = vec2<f32>(x, y) - vec2<f32>(f32(col), f32(row)) * pixel_step;
+
+    if pixel_local.x >= p_size || pixel_local.y >= p_size {
+        return vec4<f32>(0.0, 0.2, 1.0, 1.0);
+    }
+
+    // Temporary test pattern.
     let lit = (row == 0 || row == 7 || col == 0 || col == 4 || row == col);
 
     if lit {
