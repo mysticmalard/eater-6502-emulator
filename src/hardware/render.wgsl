@@ -35,8 +35,8 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let glyph_width = 5.0;
     let glyph_height = 8.0;
 
-    let margin = 20.0;
-    let e_space = 5.0;
+    let margin = params.display.z;
+    let e_space = params.display.w;
 
     let lcd_width = params.display.x;
     let lcd_height = params.display.y;
